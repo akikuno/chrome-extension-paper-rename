@@ -181,8 +181,9 @@ export async function lookupPmid(doi, signal, fetcher = fetch) {
 
 function crossrefRecord(message) {
   const dates = [message["published-online"], message.published, message["published-print"]];
-  const year = dates.map(date => date?.["date-parts"]?.[0]?.[0]).find(value => /^[12]\d{3}$/.test(value));
-  return {year, family: message.author?.[0]?.family, title: message.title?.[0], doi: normalizeDoi(message.DOI),
+  const publicationYears = dates.map(date => date?.["date-parts"]?.[0]?.[0]).filter(value => /^[12]\d{3}$/.test(value));
+  return {year: publicationYears[0], publicationYears, family: message.author?.[0]?.family,
+    title: message.title?.[0], doi: normalizeDoi(message.DOI),
     journal: message.type === "journal-article" ? message["container-title"]?.[0] : null};
 }
 

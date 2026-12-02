@@ -100,7 +100,9 @@ async function determine(item, signal) {
   if (identifier) {
     const record = await lookup(identifier, signal);
     const name = paperFilename(record);
-    return name && (!names.size || names.has(name)) ? record : null;
+    if (!name) return null;
+    const matchingYears = record.publicationYears ?? [record.year];
+    return !names.size || matchingYears.some(year => names.has(paperFilename({...record, year}))) ? record : null;
   }
   return records.filter(record => paperFilename(record)).at(-1);
 }

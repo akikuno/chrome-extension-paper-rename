@@ -9,6 +9,9 @@ const pmcid = "PMC8578255";
 const title = "Network analysis reveals rare disease signatures across multiple levels of biological organization";
 const expected = "2021-Buphamalai-Network_analysis_reveals_rare_disease_signatures_across_multiple_levels_of_biological_organization.pdf";
 const nature = "https://www.nature.com/articles/s41467-021-26674-1.pdf";
+const labAnimalPage = "https://www.nature.com/articles/s41684-024-01491-3";
+const labAnimalDoi = "10.1038/s41684-024-01491-3";
+const labAnimalTitle = "Twenty-first century mouse genetics is again at an inflection point";
 const pmc = "https://pmc.ncbi.nlm.nih.gov/articles/PMC8578255/pdf/41467_2021_Article_26674.pdf";
 const repository = "https://repository.example/download/42";
 const springerDoi = "10.1038/s44318-026-00977-9";
@@ -49,6 +52,11 @@ globalThis.fetch = async (value, options) => {
   if (offline) throw new Error("Network unavailable");
   if (requests.at(-1).searchParams.has("query.bibliographic")) {
     return {ok: true, json: async () => ({message: {items: bioinformaticsMatches}})};
+  }
+  if (decodeURIComponent(requests.at(-1).pathname) === `/works/${labAnimalDoi}`) {
+    return {ok: true, json: async () => ({message: {DOI: labAnimalDoi, type: "journal-article",
+      "published-online": {"date-parts": [[2024, 11, 26]]}, "published-print": {"date-parts": [[2025, 1]]},
+      title: [labAnimalTitle], author: [{family: "Fang"}]}})};
   }
   if (decodeURIComponent(requests.at(-1).pathname) === `/works/${oupDoi}`) {
     return {ok: true, json: async () => ({message: {DOI: oupDoi, type: "journal-article",
@@ -96,6 +104,25 @@ test("Nature and PMC produce the same filename, including a redirected download"
     });
   }
   assert.equal(requests[1].searchParams.get("query"), `PMCID:${pmcid}`);
+});
+
+test("Lab Animal PDF accepts the issue year in page metadata and uses the online year in the filename", async () => {
+  const pdfUrl = `${labAnimalPage}.pdf`;
+  const metadata = {kind: "article", pdfUrl, title: labAnimalTitle, family: "Fang", doi: labAnimalDoi};
+  const sender = {frameId: 0, url: labAnimalPage};
+  const register = year => new Promise(resolve => handlers.message({...metadata, year}, sender, resolve));
+  const download = () => suggest(pdfUrl, {finalUrl: `${pdfUrl}?error=cookies_not_supported&code=test`});
+  const expected = "2024-Fang-Twenty-first_century_mouse_genetics_is_again_at_an_inflection_point.pdf";
+  const previousSession = session;
+  try {
+    assert.equal((await download())?.filename, expected);
+    assert.equal(await register("2025"), true);
+    assert.equal((await download())?.filename, expected);
+    assert.equal(await register("2026"), true);
+    assert.equal(await download(), undefined);
+  } finally {
+    session = previousSession;
+  }
 });
 
 test("Springer article PDF uses the DOI without the file extension", async () => {
