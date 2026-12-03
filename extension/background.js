@@ -1,4 +1,4 @@
-import {customFilename, defaultNaming, identify, isSupplement, lookup, lookupPmid, namingSettings, normalizeDoi, normalizePmid, paperFilename, urlKey} from "./papers.js";
+import {customFilename, defaultNaming, identify, isSupplement, lookup, lookupPmid, namingSettings, normalizeDoi, normalizePmid, paperFilename, parseUrl, urlKey} from "./papers.js";
 
 const sitePermission = {origins: ["https://*/*"]};
 const script = {
@@ -68,17 +68,34 @@ function tokenlessPdfKey(value) {
   return url.href;
 }
 
+function scienceDirectPagePii(value) {
+  const url = parseUrl(value);
+  if (url?.host !== "www.sciencedirect.com") return null;
+  return /^\/science\/article\/pii\/(S\d{16})\/?$/.exec(url.pathname)?.[1] ?? null;
+}
+
+function scienceDirectPdfPii(value) {
+  const url = parseUrl(value);
+  if (url?.host !== "pdf.sciencedirectassets.com") return null;
+  const pii = /^\/\d+\/1-s2\.0-S[\dX]{16}\/1-s2\.0-(S\d{16})\/main\.pdf$/.exec(url.pathname)?.[1];
+  const queryIds = url.searchParams.getAll("pii");
+  return pii && (!queryIds.length || (queryIds.length === 1 && queryIds[0] === pii)) ? pii : null;
+}
+
 async function determine(item, signal) {
   const urls = [item.url, item.finalUrl];
   const keys = new Set(urls.map(urlKey).filter(Boolean));
   const ids = urls.map(identify).filter(Boolean);
   const {articles = []} = await chrome.storage.session.get("articles");
   const active = articles.filter(record => Date.now() - record.time < recordLifetime);
-  const exact = active.filter(record => keys.has(record.pdfUrl));
   const referrer = urlKey(item.referrer);
+  const pagePii = scienceDirectPagePii(referrer);
+  const pdfPii = scienceDirectPdfPii(item.finalUrl || item.url);
+  const exact = active.filter(record => keys.has(record.pdfUrl));
   const signedKeys = new Set(urls.map(tokenlessPdfKey).filter(Boolean));
-  const records = exact.length || !referrer || !signedKeys.size ? exact : active.filter(record =>
-    record.page === referrer && signedKeys.has(tokenlessPdfKey(record.pdfUrl)));
+  const records = exact.length ? exact : active.filter(record =>
+    (record.page === referrer && signedKeys.has(tokenlessPdfKey(record.pdfUrl)))
+    || (pdfPii && pdfPii === pagePii && scienceDirectPagePii(record.page) === pdfPii));
   const dois = new Set([...ids.filter(id => id.type === "doi").map(id => id.id), ...records.map(record => record.doi)].filter(Boolean));
   const pmcids = new Set(ids.filter(id => id.type === "pmcid").map(id => id.id));
   const bioinformatics = ids.filter(id => id.type === "bioinformatics");

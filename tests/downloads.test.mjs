@@ -226,6 +226,29 @@ test("A changed PDF token is matched only with the registered article referrer",
   assert.equal(await suggest(renewed.replace("42.pdf", "supplement.pdf"), {referrer: page}), undefined);
 });
 
+test("ScienceDirect main PDFs match cached article metadata by PII across changed signatures", async () => {
+  const pii = "S0002929724003355";
+  const page = `https://www.sciencedirect.com/science/article/pii/${pii}`;
+  const pdf = `https://pdf.sciencedirectassets.com/276895/1-s2.0-S0002929723X00123/1-s2.0-${pii}/main.pdf`;
+  const signedPdf = signature => `${pdf}?X-Amz-Signature=${signature}&pii=${pii}`;
+  const registered = await new Promise(resolve => handlers.message({
+    kind: "article", pdfUrl: signedPdf("old"), title: "Example article", family: "Example",
+    year: "2024", doi: "10.1016/j.ajhg.2024.01.001",
+  }, {url: page, frameId: 0}, resolve));
+  assert.equal(registered, true);
+  const count = requests.length;
+  const renewed = signedPdf("new");
+  const filename = "2024-Example-Example_article.pdf";
+  assert.equal((await suggest(renewed, {referrer: page})).filename, filename);
+  assert.equal((await suggest(`${page}/pdfft`, {finalUrl: renewed, referrer: page + "?via=article"})).filename, filename);
+  assert.equal(await suggest(renewed), undefined);
+  assert.equal(await suggest(renewed, {referrer: page.replace(/5$/, "6")}), undefined);
+  assert.equal(await suggest(renewed.replace(/5$/, "6"), {referrer: page}), undefined);
+  assert.equal(await suggest(renewed.replace("main.pdf", "supplement.pdf"), {referrer: page}), undefined);
+  assert.equal(await suggest(renewed.replace("pdf.sciencedirectassets.com", "example.org"), {referrer: page}), undefined);
+  assert.equal(requests.length, count);
+});
+
 test("Ordinary, supplemental, non-PDF and conflicting links retain their names", async () => {
   const count = requests.length;
   for (const [url, overrides] of [
